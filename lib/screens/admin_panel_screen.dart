@@ -2,16 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/sirene_model.dart';
+import '../services/audit_service.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/industrial_theme.dart';
+import '../utils/ui_feedback.dart';
+import 'audit_log_screen.dart';
 import 'login_screen.dart';
 
 /// Cadastros do gestor — Operadores e Modelos de Sirenes (Firestore).
 class AdminPanelScreen extends StatefulWidget {
-  const AdminPanelScreen({super.key, this.embeddedInMain = false});
+  const AdminPanelScreen({
+    super.key,
+    this.embeddedInMain = false,
+    this.nomeGestor = 'Gestor QA',
+  });
 
   final bool embeddedInMain;
+
+  /// Nome exibido nos registros de auditoria ISO 9001.
+  final String nomeGestor;
 
   @override
   State<AdminPanelScreen> createState() => _AdminPanelScreenState();
@@ -27,6 +37,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   final GlobalKey<FormState> _formOperador = GlobalKey<FormState>();
 
   final TextEditingController _nomeModeloController = TextEditingController();
+  final TextEditingController _codigoProdutoController =
+      TextEditingController(text: '080');
   final TextEditingController _potMinController = TextEditingController();
   final TextEditingController _potMaxController = TextEditingController();
   final TextEditingController _tempoAcionamentoController =
@@ -39,7 +51,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -47,6 +59,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     _tabController.dispose();
     _nomeOperadorController.dispose();
     _nomeModeloController.dispose();
+    _codigoProdutoController.dispose();
     _potMinController.dispose();
     _potMaxController.dispose();
     _tempoAcionamentoController.dispose();
@@ -59,18 +72,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       await _db.cadastrarOperador(_nomeOperadorController.text);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Operador cadastrado com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
-      );
+      UiFeedback.showSuccess(context, 'Operador cadastrado com sucesso!');
       _nomeOperadorController.clear();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro: $e')),
-      );
+      UiFeedback.showError(context, 'Erro: $e');
     } finally {
       if (mounted) setState(() => _salvandoOperador = false);
     }
@@ -92,10 +98,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         tempoSeg == null ||
         potMin > potMax ||
         tempoSeg <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Verifique potência mín/máx e tempo de acionamento.'),
-        ),
+      UiFeedback.showWarning(
+        context,
+        'Verifique potência mín/máx e tempo de acionamento.',
       );
       return;
     }
@@ -104,27 +109,34 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       final SireneModel modelo = SireneModel(
         nome: _nomeModeloController.text.trim(),
+        codigoProduto: _codigoProdutoController.text.trim(),
         potenciaMin: potMin,
         potenciaMax: potMax,
         tempoTesteSegundos: tempoSeg,
       );
-      await _db.cadastrarModelo(modelo);
+      final ({String id, bool foiCriacao}) resultado =
+          await _db.cadastrarModelo(modelo);
+
+      final String acaoAuditoria = resultado.foiCriacao
+          ? 'Criou o novo modelo: ${modelo.nome} (Código: ${modelo.codigoProduto})'
+          : 'Alterou os parâmetros do modelo: ${modelo.nome}';
+      await AuditService.registrarLog(acaoAuditoria, widget.nomeGestor);
+
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Modelo cadastrado com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
+      UiFeedback.showSuccess(
+        context,
+        resultado.foiCriacao
+            ? 'Modelo cadastrado com sucesso!'
+            : 'Modelo atualizado com sucesso!',
       );
       _nomeModeloController.clear();
+      _codigoProdutoController.text = '080';
       _potMinController.clear();
       _potMaxController.clear();
       _tempoAcionamentoController.clear();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro: $e')),
-      );
+      UiFeedback.showError(context, 'Erro: $e');
     } finally {
       if (mounted) setState(() => _salvandoModelo = false);
     }
@@ -148,7 +160,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           unselectedLabelColor: IndustrialTheme.textoSecundario,
           tabs: const [
             Tab(text: 'Operadores'),
-            Tab(text: 'Modelos de Sirene'),
+            Tab(text: 'Modelos'),
+            Tab(text: 'Auditoria'),
           ],
         ),
         Expanded(
@@ -157,6 +170,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             children: [
               _abaOperadores(),
               _abaModelos(),
+              const AuditLogScreen(),
             ],
           ),
         ),
@@ -266,6 +280,27 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               decoration: _decoracao('Nome do Modelo', Icons.category),
               validator: (String? v) =>
                   v == null || v.trim().isEmpty ? 'Informe o nome' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _codigoProdutoController,
+              keyboardType: TextInputType.number,
+              maxLength: 3,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(color: Colors.white),
+              decoration: _decoracao(
+                'Código do Produto (3 dígitos)',
+                Icons.qr_code_2,
+              ),
+              validator: (String? v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Informe o código (ex: 080)';
+                }
+                if (v.trim().length > 3) {
+                  return 'Máximo 3 dígitos numéricos';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 12),
             Row(

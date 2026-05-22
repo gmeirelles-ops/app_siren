@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../widgets/diponto_ring_symbol.dart';
-import 'login_screen.dart';
 
 /// Splash Diponto — fundo amarelo geométrico, texto estático e anel girando.
 class SplashScreen extends StatefulWidget {
@@ -31,15 +30,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _transicaoParaLogin() async {
     if (!mounted) return;
-    await Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => const LoginScreen(),
-        transitionDuration: const Duration(milliseconds: 600),
-        transitionsBuilder: (_, Animation<double> anim, _, Widget child) {
-          return FadeTransition(opacity: anim, child: child);
-        },
-      ),
-    );
+    await Navigator.of(context).pushReplacementNamed('/login');
   }
 
   @override
@@ -51,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kDipontoAmareloGeometrico,
+      backgroundColor: kDipontoAmareloGeometrico, // #FDB913
       body: SafeArea(
         child: Center(
           child: AnimatedBuilder(

@@ -144,12 +144,28 @@ class DatabaseService {
   }
 
   /// Cadastra ou atualiza modelo de sirene.
-  Future<String> cadastrarModelo(SireneModel modelo) async {
+  ///
+  /// Retorna o ID do documento e se foi criação (`foiCriacao`) ou atualização.
+  Future<({String id, bool foiCriacao})> cadastrarModelo(
+    SireneModel modelo,
+  ) async {
     final String id = modelo.idModelo.isNotEmpty
         ? modelo.idModelo
         : _slugId(modelo.nome);
-    await _firestore.collection(colecaoModelos).doc(id).set(modelo.toMap());
-    return id;
+    final DocumentReference<Map<String, dynamic>> ref =
+        _firestore.collection(colecaoModelos).doc(id);
+    final bool foiCriacao = !(await ref.get()).exists;
+
+    final SireneModel modeloComId = SireneModel(
+      idModelo: id,
+      nome: modelo.nome,
+      codigoProduto: modelo.codigoProduto,
+      potenciaMin: modelo.potenciaMin,
+      potenciaMax: modelo.potenciaMax,
+      tempoTesteSegundos: modelo.tempoTesteSegundos,
+    );
+    await ref.set(modeloComId.toMap());
+    return (id: id, foiCriacao: foiCriacao);
   }
 
   String _slugId(String texto) {
@@ -325,6 +341,7 @@ class DatabaseService {
         modelo: const SireneModel(
           idModelo: 'sirene_rotativa_110v',
           nome: 'Sirene Rotativa 110V',
+          codigoProduto: '080',
           potenciaMin: 15.0,
           potenciaMax: 40.0,
           tempoTesteSegundos: 8,
@@ -335,6 +352,7 @@ class DatabaseService {
         modelo: const SireneModel(
           idModelo: 'sirene_industrial_220v',
           nome: 'Sirene Industrial 220V',
+          codigoProduto: '081',
           potenciaMin: 18.0,
           potenciaMax: 45.0,
           tempoTesteSegundos: 10,
@@ -345,6 +363,7 @@ class DatabaseService {
         modelo: const SireneModel(
           idModelo: 'sirene_eletronica_max',
           nome: 'Sirene Eletrônica Max',
+          codigoProduto: '082',
           potenciaMin: 5.0,
           potenciaMax: 15.0,
           tempoTesteSegundos: 5,

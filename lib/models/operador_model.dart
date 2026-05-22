@@ -26,8 +26,8 @@ class OperadorModel {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is OperadorModel && id == other.id && nome == other.nome;
+      other is OperadorModel && id == other.id;
 
   @override
-  int get hashCode => Object.hash(id, nome);
+  int get hashCode => id.hashCode;
 }

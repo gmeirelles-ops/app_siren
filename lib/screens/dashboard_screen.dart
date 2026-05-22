@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/async_state_view.dart';
 
 /// Dashboard QA – pizza Aprovadas vs Reprovadas (Firestore + cache Hive).
 class DashboardScreen extends StatefulWidget {
@@ -49,10 +50,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           AsyncSnapshot<({int aprovados, int reprovados})> snap,
         ) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return AsyncStateView.loading();
           }
           if (snap.hasError) {
-            return Center(child: Text('Erro: ${snap.error}'));
+            return AsyncStateView.error(
+              message: 'Não foi possível carregar o dashboard.\n${snap.error}',
+              onRetry: _carregar,
+            );
           }
 
           final int aprovados = snap.data?.aprovados ?? 0;

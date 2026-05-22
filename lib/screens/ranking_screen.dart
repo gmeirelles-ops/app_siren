@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/industrial_theme.dart';
+import '../widgets/async_state_view.dart';
 
 /// Ranking de produtividade diária por operador.
 class RankingScreen extends StatefulWidget {
@@ -49,20 +50,12 @@ class _RankingScreenState extends State<RankingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_carregando) {
-      return const Center(
-        child: CircularProgressIndicator(color: kDipontoAmber),
-      );
+      return AsyncStateView.loading();
     }
     if (_erro != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('Erro: $_erro', style: const TextStyle(color: Colors.white70)),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _carregar, child: const Text('Recarregar')),
-          ],
-        ),
+      return AsyncStateView.error(
+        message: 'Não foi possível carregar o ranking.\n$_erro',
+        onRetry: _carregar,
       );
     }
 

@@ -68,10 +68,35 @@ class MyApp extends StatelessWidget {
           elevation: 0,
           centerTitle: true,
         ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFF1E293B),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: Color(0xFF334155)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: kDipontoAmareloGeometrico, width: 2),
+          ),
+        ),
+        dropdownMenuTheme: DropdownMenuThemeData(
+          menuStyle: MenuStyle(
+            backgroundColor: WidgetStateProperty.all(const Color(0xFF1E293B)),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: kDipontoAmareloGeometrico,
+            foregroundColor: kDipontoGrafite,
+          ),
+        ),
       ),
-      initialRoute: '/',
+      home: const SplashScreen(),
       routes: {
-        '/': (_) => const SplashScreen(),
         '/login': (_) => const LoginScreen(),
         '/admin': (_) => const AdminPanelScreen(),
         '/main': (_) => const MainScreen(nomeOperador: '', isAdmin: false),
@@ -86,6 +111,7 @@ class MyApp extends StatelessWidget {
               modelo: args.modelo,
               numeroOp: args.numeroOp,
               metaOp: args.metaOp,
+              isSandbox: args.isSandbox,
             ),
             settings: settings,
           );

@@ -5,6 +5,9 @@ import '../models/sirene_model.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/industrial_theme.dart';
+import '../utils/ui_feedback.dart';
+import '../widgets/async_state_view.dart';
+import '../widgets/sandbox_training_shell.dart';
 import '../widgets/sync_status_icon.dart';
 import 'dashboard_screen.dart';
 import 'live_test_screen.dart';
@@ -29,21 +32,45 @@ class _SetupScreenState extends State<SetupScreen> {
   final TextEditingController _numeroOpController = TextEditingController();
   final TextEditingController _metaOpController = TextEditingController();
 
-  SireneModel? _modeloSelecionado;
+  String? _modeloIdSelecionado;
+  List<SireneModel> _modelosAtuais = const [];
   bool _injetandoModelos = false;
   bool _iniciandoTeste = false;
+  bool _modoSandbox = false;
 
-  void _garantirModeloSelecionado(List<SireneModel> modelos) {
-    if (modelos.isEmpty) {
-      _modeloSelecionado = null;
-      return;
+  String _chaveModelo(SireneModel modelo) {
+    final String id = modelo.idModelo.trim();
+    if (id.isNotEmpty) return id;
+    return 'nome:${modelo.nome.trim()}';
+  }
+
+  List<SireneModel> _modelosUnicos(List<SireneModel> origem) {
+    final Map<String, SireneModel> porChave = {};
+    for (final SireneModel m in origem) {
+      final String chave = _chaveModelo(m);
+      if (chave.isEmpty || chave == 'nome:') continue;
+      porChave.putIfAbsent(chave, () => m);
     }
-    if (_modeloSelecionado == null ||
-        !modelos.any(
-          (SireneModel m) => m.idModelo == _modeloSelecionado!.idModelo,
-        )) {
-      _modeloSelecionado = modelos.first;
+    final List<SireneModel> lista = porChave.values.toList()
+      ..sort((SireneModel a, SireneModel b) => a.nome.compareTo(b.nome));
+    return lista;
+  }
+
+  String? _idSelecionadoValido(List<SireneModel> modelos) {
+    if (modelos.isEmpty) return null;
+    if (_modeloIdSelecionado != null &&
+        modelos.any((SireneModel m) => _chaveModelo(m) == _modeloIdSelecionado)) {
+      return _modeloIdSelecionado;
     }
+    return _chaveModelo(modelos.first);
+  }
+
+  SireneModel? _modeloPorChave(List<SireneModel> modelos, String? chave) {
+    if (chave == null) return null;
+    for (final SireneModel m in modelos) {
+      if (_chaveModelo(m) == chave) return m;
+    }
+    return null;
   }
 
   Future<void> _injetarModelosTeste() async {
@@ -51,45 +78,40 @@ class _SetupScreenState extends State<SetupScreen> {
     try {
       await _db.injetarModelosTeste();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Modelos de teste injetados com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
+      UiFeedback.showSuccess(
+        context,
+        'Modelos de teste injetados com sucesso!',
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Falha ao injetar modelos: $e')),
-      );
+      UiFeedback.showError(context, 'Falha ao injetar modelos: $e');
     } finally {
       if (mounted) setState(() => _injetandoModelos = false);
     }
   }
 
-  Future<void> _iniciarTeste() async {
+  Future<void> _iniciarTeste(List<SireneModel> modelos) async {
+    if (!mounted) return;
+
+    final String? chave = _idSelecionadoValido(modelos);
+    final SireneModel? modelo = _modeloPorChave(modelos, chave);
+
     final String numeroOp = _numeroOpController.text.trim();
     final String metaTexto = _metaOpController.text.trim();
     final int? metaOp = int.tryParse(metaTexto);
-    final SireneModel? modelo = _modeloSelecionado;
 
     if (modelo == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecione um modelo de sirene.')),
-      );
+      UiFeedback.showWarning(context, 'Selecione um modelo de sirene.');
       return;
     }
     if (numeroOp.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe o número da OP.')),
-      );
+      UiFeedback.showWarning(context, 'Informe o número da OP.');
       return;
     }
     if (metaOp == null || metaOp <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Informe a meta da OP (quantidade de sirenes).'),
-        ),
+      UiFeedback.showWarning(
+        context,
+        'Informe a meta da OP (quantidade de sirenes).',
       );
       return;
     }
@@ -99,13 +121,9 @@ class _SetupScreenState extends State<SetupScreen> {
       await _db.definirTempoTeste(modelo.tempoTesteSegundos);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Aviso: não foi possível enviar tempo_teste ao ESP32: $e',
-          ),
-          backgroundColor: Colors.orange,
-        ),
+      UiFeedback.showWarning(
+        context,
+        'Aviso: não foi possível enviar tempo_teste ao ESP32: $e',
       );
     } finally {
       if (mounted) setState(() => _iniciandoTeste = false);
@@ -120,21 +138,26 @@ class _SetupScreenState extends State<SetupScreen> {
         modelo: modelo,
         numeroOp: numeroOp,
         metaOp: metaOp,
+        isSandbox: _modoSandbox,
       ),
     );
   }
 
   @override
   void dispose() {
+    _modeloIdSelecionado = null;
     _numeroOpController.dispose();
     _metaOpController.dispose();
     super.dispose();
   }
 
   Widget _formularioModelos(List<SireneModel> modelos) {
-    _garantirModeloSelecionado(modelos);
-
     if (modelos.isEmpty) {
+      if (_modeloIdSelecionado != null && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _modeloIdSelecionado = null);
+        });
+      }
       return const Card(
         color: IndustrialTheme.card,
         child: Padding(
@@ -147,28 +170,42 @@ class _SetupScreenState extends State<SetupScreen> {
       );
     }
 
-    final SireneModel modelo = _modeloSelecionado!;
+    final String? valorAtual = _idSelecionadoValido(modelos);
+    if (valorAtual == null) {
+      return const SizedBox.shrink();
+    }
+
+    final SireneModel? modelo = _modeloPorChave(modelos, valorAtual);
+    if (modelo == null) {
+      return const SizedBox.shrink();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<SireneModel>(
-          value: _modeloSelecionado,
-          decoration: const InputDecoration(
-            labelText: 'Modelo da Sirene',
-            border: OutlineInputBorder(),
+        Material(
+          color: Colors.transparent,
+          child: DropdownButtonFormField<String>(
+            key: ValueKey<String>('modelo_$valorAtual'),
+            initialValue: valorAtual,
+            dropdownColor: IndustrialTheme.card,
+            decoration: const InputDecoration(
+              labelText: 'Modelo da Sirene',
+              border: OutlineInputBorder(),
+            ),
+            items: modelos
+                .map(
+                  (SireneModel m) => DropdownMenuItem<String>(
+                    value: _chaveModelo(m),
+                    child: Text(m.nome),
+                  ),
+                )
+                .toList(),
+            onChanged: (String? value) {
+              if (!mounted) return;
+              setState(() => _modeloIdSelecionado = value);
+            },
           ),
-          items: modelos
-              .map(
-                (SireneModel m) => DropdownMenuItem<SireneModel>(
-                  value: m,
-                  child: Text(m.nome),
-                ),
-              )
-              .toList(),
-          onChanged: (SireneModel? value) {
-            setState(() => _modeloSelecionado = value);
-          },
         ),
         const SizedBox(height: 8),
         Text(
@@ -185,48 +222,53 @@ class _SetupScreenState extends State<SetupScreen> {
     );
   }
 
+  Widget _barraAcoesEmbutida() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        IconButton(
+          icon: _injetandoModelos
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: kDipontoAmber,
+                  ),
+                )
+              : const Icon(
+                  Icons.cloud_upload,
+                  color: kDipontoAmber,
+                ),
+          tooltip: 'Injetar modelos de teste',
+          onPressed: _injetandoModelos ? null : _injetarModelosTeste,
+        ),
+        const SyncStatusIcon(),
+        IconButton(
+          icon: const Icon(Icons.pie_chart, color: kDipontoAmber),
+          tooltip: 'Dashboard',
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DashboardScreen(),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   Widget _corpoFormulario() {
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.embeddedInMain)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: _injetandoModelos
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: kDipontoAmber,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.cloud_upload,
-                          color: kDipontoAmber,
-                        ),
-                  tooltip: 'Injetar modelos de teste',
-                  onPressed: _injetandoModelos ? null : _injetarModelosTeste,
-                ),
-                const SyncStatusIcon(),
-                IconButton(
-                  icon: const Icon(Icons.pie_chart, color: kDipontoAmber),
-                  tooltip: 'Dashboard',
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const DashboardScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          if (widget.embeddedInMain) const SizedBox(height: 8),
+          if (widget.embeddedInMain) ...[
+            _barraAcoesEmbutida(),
+            const SizedBox(height: 8),
+          ],
           StreamBuilder<List<SireneModel>>(
             stream: _db.streamModelos(),
             builder: (
@@ -235,20 +277,18 @@ class _SetupScreenState extends State<SetupScreen> {
             ) {
               if (snap.connectionState == ConnectionState.waiting &&
                   !snap.hasData) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: CircularProgressIndicator(color: kDipontoAmber),
-                  ),
-                );
+                return AsyncStateView.loading();
               }
               if (snap.hasError) {
-                return Text(
-                  'Erro ao carregar modelos: ${snap.error}',
-                  style: const TextStyle(color: Colors.redAccent),
+                return AsyncStateView.error(
+                  message: 'Não foi possível carregar os modelos.\n${snap.error}',
                 );
               }
-              return _formularioModelos(snap.data ?? []);
+
+              final List<SireneModel> modelos =
+                  _modelosUnicos(snap.data ?? []);
+              _modelosAtuais = modelos;
+              return _formularioModelos(modelos);
             },
           ),
           const SizedBox(height: 16),
@@ -272,12 +312,41 @@ class _SetupScreenState extends State<SetupScreen> {
               prefixIcon: Icon(Icons.flag_outlined),
             ),
           ),
-          const Spacer(),
+          Card(
+            color: _modoSandbox
+                ? Colors.red.shade900.withValues(alpha: 0.35)
+                : IndustrialTheme.card,
+            child: SwitchListTile(
+              value: _modoSandbox,
+              activeThumbColor: SandboxTrainingShell.corAcaoPrimaria(true),
+              title: const Text(
+                'Modo Treinamento (Sandbox)',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'Resultados e etiquetas não serão salvos',
+                style: TextStyle(
+                  color: Colors.grey.shade400,
+                  fontSize: 12,
+                ),
+              ),
+              onChanged: (bool value) => setState(() => _modoSandbox = value),
+            ),
+          ),
+          const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _iniciandoTeste ? null : _iniciarTeste,
+            onPressed:
+                _iniciandoTeste ? null : () => _iniciarTeste(_modelosAtuais),
             style: FilledButton.styleFrom(
-              backgroundColor: kDipontoAmber,
-              foregroundColor: kDipontoNavy,
+              backgroundColor: _modoSandbox
+                  ? SandboxTrainingShell.corAcaoPrimaria(true)
+                  : kDipontoAmber,
+              foregroundColor: _modoSandbox
+                  ? SandboxTrainingShell.corTextoAcaoPrimaria(true)
+                  : kDipontoNavy,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             icon: _iniciandoTeste
@@ -291,7 +360,11 @@ class _SetupScreenState extends State<SetupScreen> {
                   )
                 : const Icon(Icons.play_arrow),
             label: Text(
-              _iniciandoTeste ? 'Preparando bancada…' : 'Iniciar teste ao vivo',
+              _iniciandoTeste
+                  ? 'Preparando bancada…'
+                  : _modoSandbox
+                      ? 'Iniciar treinamento (Sandbox)'
+                      : 'Iniciar teste ao vivo',
             ),
           ),
         ],
@@ -304,7 +377,14 @@ class _SetupScreenState extends State<SetupScreen> {
     final Widget corpo = _corpoFormulario();
 
     if (widget.embeddedInMain) {
-      return corpo;
+      return Scaffold(
+        primary: false,
+        backgroundColor: Colors.transparent,
+        body: Material(
+          color: Colors.transparent,
+          child: corpo,
+        ),
+      );
     }
 
     return Scaffold(
@@ -349,7 +429,10 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ],
       ),
-      body: corpo,
+      body: Material(
+        color: Colors.transparent,
+        child: corpo,
+      ),
     );
   }
 }

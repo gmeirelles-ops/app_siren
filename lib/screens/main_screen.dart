@@ -6,6 +6,7 @@ import 'admin_panel_screen.dart';
 import 'login_screen.dart';
 import 'ranking_screen.dart';
 import 'reports_screen.dart';
+import 'hardware_settings_screen.dart';
 import 'setup_screen.dart';
 
 /// Casca principal pós-login com RBAC (operador vs gestor).
@@ -69,6 +70,14 @@ class _MainScreenState extends State<MainScreen> {
     Navigator.of(context).pop();
   }
 
+  void _abrirConfiguracoesHardware() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HardwareSettingsScreen(isAdmin: widget.isAdmin),
+      ),
+    );
+  }
+
   void _logout() {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
@@ -85,6 +94,12 @@ class _MainScreenState extends State<MainScreen> {
           title: Text(_tituloAtual),
           automaticallyImplyLeading: widget.isAdmin,
           actions: [
+            if (widget.isAdmin)
+              IconButton(
+                icon: const Icon(Icons.memory),
+                tooltip: 'Integrações',
+                onPressed: _abrirConfiguracoesHardware,
+              ),
             if (!widget.isAdmin)
               IconButton(
                 icon: const Icon(Icons.logout),
@@ -116,7 +131,10 @@ class _MainScreenState extends State<MainScreen> {
         ),
         const ReportsScreen(),
         const RankingScreen(),
-        const AdminPanelScreen(embeddedInMain: true),
+        AdminPanelScreen(
+          embeddedInMain: true,
+          nomeGestor: widget.nomeOperador,
+        ),
       ],
     );
   }
@@ -167,11 +185,22 @@ class _MainScreenState extends State<MainScreen> {
             icon: Icons.settings,
             label: '4. Área do Gestor (Cadastros)',
           ),
+          ListTile(
+            leading: const Icon(Icons.memory, color: kDipontoAmber),
+            title: const Text(
+              '5. Integrações',
+              style: TextStyle(color: Colors.white),
+            ),
+            onTap: () {
+              Navigator.of(context).pop();
+              _abrirConfiguracoesHardware();
+            },
+          ),
           const Divider(),
           _itemDrawer(
             index: _idxLogout,
             icon: Icons.logout,
-            label: '5. Sair (Logout)',
+            label: '6. Sair (Logout)',
             cor: Colors.red.shade300,
           ),
         ],

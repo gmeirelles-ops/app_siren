@@ -4,6 +4,7 @@ import '../models/op_resumo_model.dart';
 import '../services/database_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/industrial_theme.dart';
+import '../widgets/async_state_view.dart';
 import 'op_details_screen.dart';
 
 /// Lista de OPs únicas no histórico (gestão à vista).
@@ -64,20 +65,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     if (_carregando) {
-      return const Center(
-        child: CircularProgressIndicator(color: kDipontoAmber),
-      );
+      return AsyncStateView.loading();
     }
     if (_erro != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('Erro: $_erro', style: const TextStyle(color: Colors.white70)),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _carregar, child: const Text('Tentar novamente')),
-          ],
-        ),
+      return AsyncStateView.error(
+        message: 'Não foi possível carregar os relatórios.\n$_erro',
+        onRetry: _carregar,
       );
     }
 
